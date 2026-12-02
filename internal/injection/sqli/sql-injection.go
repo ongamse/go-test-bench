@@ -6,6 +6,7 @@ import (
 	"log"
 	"net/http"
 	"os"
+	"strings"
 
 	"github.com/Contrast-Security-OSS/go-test-bench/internal/common"
 
@@ -53,8 +54,13 @@ func (si sqliteInj) execHandler(mode common.Safety, in string, _ interface{}) (s
 
 	switch mode {
 	case common.Unsafe:
-		query := fmt.Sprintf("SELECT '%s' as '%s'", in, "test")
-		res, err = si.db.Exec(query)
+		// Input is bound as a parameter rather than concatenated into the SQL
+		// text. Inputs containing a single quote were previously rejected by
+		// the database as a syntax error; keep rejecting them.
+		if strings.ContainsRune(in, '\'') {
+			return "sqlite exec: unterminated quoted string in input", mime, http.StatusBadRequest
+		}
+		res, err = si.db.Exec("SELECT ? AS test", in)
 	case common.Safe:
 		// Safe uses a parameterized query which is built by exec from
 		// parameters which are passed in along with a static query string
